@@ -1,0 +1,128 @@
+{
+  "name": "Apple App Store Negative Reviews -> AI Product Summary (n8n + Apify)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Apple App Store Negative Reviews AI Triage\n\n**What it does:** Checks recent 1-star and 2-star Apple App Store reviews every day over plain HTTP (no proxies or Apple developer keys) and groups recurring bugs or feature complaints with OpenAI.\n\n**Setup:**\n1. Set env vars `APIFY_TOKEN` and `OPENAI_API_KEY`.\n2. Replace the sample App Store URL in **Fetch Low-Star App Store Reviews** with your app or competitor app ID/bundle ID.\n3. Connect Slack, Telegram, or Notion after **Group Bugs With AI**.\n\nActor: https://apify.com/ringtifetch/apple-app-store-scraper",
+        "height": 240,
+        "width": 520
+      },
+      "id": "sticky-note-1",
+      "name": "Setup Guide",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [180, 10]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1
+            }
+          ]
+        }
+      },
+      "id": "schedule-trigger-1",
+      "name": "Every Day",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/ringtifetch~apple-app-store-scraper/run-sync-get-dataset-items",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "token",
+              "value": "={{ $env.APIFY_TOKEN }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\n  \"apps\": [\"https://apps.apple.com/us/app/instagram/id389801252\"],\n  \"countries\": [\"us\", \"gb\"],\n  \"includeAppDetails\": false,\n  \"includeReviews\": true,\n  \"maxReviews\": 50,\n  \"maxRating\": 2,\n  \"lastNDays\": 2\n}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "apify-appstore-1",
+      "name": "Fetch Low-Star App Store Reviews",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const reviews = $input.all().map(i => i.json).filter(x => x.recordType === 'review');\nif (reviews.length === 0) return [{ json: { empty: true, promptInput: '' } }];\nconst lines = reviews.slice(0, 40).map(r => `- [${r.country.toUpperCase()} ${r.rating}*] v${r.appVersion || '?'} \"${r.title}\": ${(r.content || '').replace(/\\s+/g, ' ').slice(0, 240)}`);\nreturn [{ json: { empty: false, count: reviews.length, promptInput: lines.join('\\n') } }];"
+      },
+      "id": "format-reviews-1",
+      "name": "Format Pain Points",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [720, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.empty }}",
+              "value2": false
+            }
+          ]
+        }
+      },
+      "id": "if-has-reviews-1",
+      "name": "Has New Low-Star Reviews?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [960, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/chat/completions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.OPENAI_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"model\": \"gpt-4o-mini\",\n  \"messages\": [\n    { \"role\": \"system\", \"content\": \"Group these 1-star and 2-star App Store reviews into top 3 recurring bugs or feature complaints with concrete examples.\" },\n    { \"role\": \"user\", \"content\": {{ JSON.stringify($json.promptInput) }} }\n  ]\n}"
+      },
+      "id": "openai-triage-1",
+      "name": "Group Bugs With AI",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1220, 220]
+    }
+  ],
+  "connections": {
+    "Every Day": {
+      "main": [[{ "node": "Fetch Low-Star App Store Reviews", "type": "main", "index": 0 }]]
+    },
+    "Fetch Low-Star App Store Reviews": {
+      "main": [[{ "node": "Format Pain Points", "type": "main", "index": 0 }]]
+    },
+    "Format Pain Points": {
+      "main": [[{ "node": "Has New Low-Star Reviews?", "type": "main", "index": 0 }]]
+    },
+    "Has New Low-Star Reviews?": {
+      "main": [[{ "node": "Group Bugs With AI", "type": "main", "index": 0 }], []]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

@@ -1,0 +1,180 @@
+{
+  "name": "Daily ATS Hiring Signals & Tech Stack Alerts (n8n + Apify)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Daily ATS Hiring Signals Alert\n\n**What it does:** Checks Greenhouse, Lever, Ashby, Workable, SmartRecruiters, and Recruitee boards once a day over plain HTTP using `syncKey` + `onlyNew: true`. Sends a compact Slack digest whenever target accounts open matching roles.\n\n**Setup:**\n1. Set environment variable `APIFY_TOKEN` from Apify Settings > Integrations.\n2. Edit `targets`, `keywords`, or `seniorityLevels` inside **Fetch New ATS Jobs**.\n3. Connect your Slack credential and pick a channel in **Send Slack Alert** (or swap that node for Telegram).\n\nNote: The first run establishes the baseline watchlist in Apify Key-Value Store `ats-jobs-sync-state`; subsequent runs return only newly opened jobs.\n\nActor: https://apify.com/ringtifetch/ats-jobs-scraper",
+        "height": 290,
+        "width": 540
+      },
+      "id": "sticky-note-setup",
+      "name": "Setup Guide",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [160, 0]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "schedule-daily-1",
+      "name": "Daily 8 AM Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [180, 340]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/ringtifetch~ats-jobs-scraper/run-sync-get-dataset-items",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "token",
+              "value": "={{ $env.APIFY_TOKEN }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\n  \"targets\": [\n    \"greenhouse:stripe\",\n    \"ashby:linear\",\n    \"ramp.com\"\n  ],\n  \"mode\": \"jobs\",\n  \"maxJobsPerCompany\": 50,\n  \"includeDescription\": false,\n  \"keywords\": [],\n  \"seniorityLevels\": [\"Staff/Principal\", \"Manager\", \"Director\", \"VP\", \"C-Level\"],\n  \"syncKey\": \"daily-hiring-signals\",\n  \"onlyNew\": true,\n  \"includeClosed\": false\n}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "apify-ats-fetch-1",
+      "name": "Fetch New ATS Jobs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [440, 340],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-record-type",
+              "leftValue": "={{ $json.recordType }}",
+              "rightValue": "job",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "cond-change-status",
+              "leftValue": "={{ $json.changeStatus }}",
+              "rightValue": "new",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-new-jobs-1",
+      "name": "Has New Jobs?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [700, 340]
+    },
+    {
+      "parameters": {
+        "jsCode": "const jobs = $input.all().map((item) => item.json).filter((j) => j.recordType === 'job' && j.jobKey);\nif (jobs.length === 0) return [];\n\nconst lines = jobs.slice(0, 25).map((j) => {\n  const salary = j.salary && (j.salary.min || j.salary.max)\n    ? ` | ${j.salary.currency || 'USD'} ${j.salary.min || '?'}-${j.salary.max || '?'}/${j.salary.interval || 'year'}`\n    : '';\n  const stack = Array.isArray(j.detectedTechStack) && j.detectedTechStack.length > 0\n    ? ` | Stack: ${j.detectedTechStack.slice(0, 5).join(', ')}`\n    : '';\n  const flags = [];\n  if (j.hiringSignals?.isLeadershipHire) flags.push('Leadership');\n  if (j.hiringSignals?.mentionsAI) flags.push('AI');\n  if (j.hiringSignals?.mentionsEnterprise) flags.push('Enterprise');\n  const signalTag = flags.length > 0 ? ` [${flags.join(', ')}]` : '';\n  return `- *${j.companyName}* — <${j.url}|${j.title}> (${j.normalizedDepartment}, ${j.seniority}, ${j.workplaceType})${salary}${stack}${signalTag}`;\n});\n\nconst extra = jobs.length > 25 ? `\\n...and ${jobs.length - 25} more new roles.` : '';\nconst message = `*New Hiring Signals (${jobs.length} new role${jobs.length === 1 ? '' : 's'})*\\n${lines.join('\\n')}${extra}`;\n\nreturn [{ json: { count: jobs.length, message } }];"
+      },
+      "id": "format-digest-1",
+      "name": "Format Hiring Digest",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [960, 260]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "C0123456789",
+          "mode": "id"
+        },
+        "text": "={{ $json.message }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "slack-notify-1",
+      "name": "Send Slack Alert",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [1220, 260]
+    }
+  ],
+  "connections": {
+    "Daily 8 AM Trigger": {
+      "main": [
+        [
+          {
+            "node": "Fetch New ATS Jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch New ATS Jobs": {
+      "main": [
+        [
+          {
+            "node": "Has New Jobs?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has New Jobs?": {
+      "main": [
+        [
+          {
+            "node": "Format Hiring Digest",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Format Hiring Digest": {
+      "main": [
+        [
+          {
+            "node": "Send Slack Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

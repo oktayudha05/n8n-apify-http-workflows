@@ -1,0 +1,142 @@
+{
+  "name": "Telegram Public Channel AI Digest (Apify -> LLM -> Telegram)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Telegram Public Channel AI Digest\n\n**What it does:** Pulls recent posts from public Telegram channels (`t.me/s/<channel>`) every 6 hours without MTProto or phone login, summarizes them into 5 bullet points with OpenAI, and sends the digest to your Telegram chat.\n\n**Setup:**\n1. Set env vars `APIFY_TOKEN`, `OPENAI_API_KEY`, and `TELEGRAM_CHAT_ID`.\n2. Edit the `channels` array in **Scrape Telegram Channels (Apify)**.\n3. Connect your Telegram Bot credentials in **Send Telegram Digest**.\n\nActor: https://apify.com/ringtifetch/telegram-channel-scraper",
+        "height": 230,
+        "width": 520
+      },
+      "id": "sticky-note-1",
+      "name": "Setup Guide",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [180, 20]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 6
+            }
+          ]
+        }
+      },
+      "id": "schedule-trigger-1",
+      "name": "Every 6 Hours",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/ringtifetch~telegram-channel-scraper/run-sync-get-dataset-items",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "token",
+              "value": "={{ $env.APIFY_TOKEN }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\n  \"channels\": [\"durov\", \"cointelegraph\"],\n  \"maxMessages\": 25,\n  \"includeChannelInfo\": false,\n  \"lastNDays\": 1\n}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "apify-http-1",
+      "name": "Scrape Telegram Channels (Apify)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all().map(i => i.json).filter(x => x.recordType === 'message');\nif (items.length === 0) return [{ json: { empty: true, digestInput: '' } }];\nconst lines = items.slice(0, 30).map(m => {\n  const preview = (m.text || '').replace(/\\s+/g, ' ').slice(0, 260);\n  return `- [@${m.channelUsername}] (${m.views || 0} views, ${m.reactionsTotal || 0} reactions): ${preview} (${m.url})`;\n});\nreturn [{ json: { empty: false, count: items.length, digestInput: lines.join('\\n') } }];"
+      },
+      "id": "format-code-1",
+      "name": "Build AI Digest Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [720, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.empty }}",
+              "value2": false
+            }
+          ]
+        }
+      },
+      "id": "if-has-items-1",
+      "name": "Has New Posts?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [960, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/chat/completions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.OPENAI_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"model\": \"gpt-4o-mini\",\n  \"messages\": [\n    { \"role\": \"system\", \"content\": \"Summarize these Telegram channel posts into 5 crisp bullet points with key links.\" },\n    { \"role\": \"user\", \"content\": {{ JSON.stringify($json.digestInput) }} }\n  ]\n}"
+      },
+      "id": "openai-summary-1",
+      "name": "Summarize with AI",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1220, 220]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_CHAT_ID }}",
+        "text": "={{ $json.choices[0].message.content }}"
+      },
+      "id": "telegram-send-1",
+      "name": "Send Telegram Digest",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [1480, 220]
+    }
+  ],
+  "connections": {
+    "Every 6 Hours": {
+      "main": [[{ "node": "Scrape Telegram Channels (Apify)", "type": "main", "index": 0 }]]
+    },
+    "Scrape Telegram Channels (Apify)": {
+      "main": [[{ "node": "Build AI Digest Prompt", "type": "main", "index": 0 }]]
+    },
+    "Build AI Digest Prompt": {
+      "main": [[{ "node": "Has New Posts?", "type": "main", "index": 0 }]]
+    },
+    "Has New Posts?": {
+      "main": [[{ "node": "Summarize with AI", "type": "main", "index": 0 }], []]
+    },
+    "Summarize with AI": {
+      "main": [[{ "node": "Send Telegram Digest", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

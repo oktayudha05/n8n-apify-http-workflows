@@ -1,0 +1,116 @@
+{
+  "name": "Hacker News Brand & Keyword Mention Alert (Apify -> Slack / Telegram)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Hacker News Brand & Keyword Mention Monitor\n\n**What it does:** Checks Hacker News stories and comments for your product, brand, or competitor keywords every 4 hours over plain HTTP and alerts you when new mentions appear.\n\n**Setup:**\n1. Set env vars `APIFY_TOKEN` and `TELEGRAM_CHAT_ID`.\n2. Replace `[\"apify\", \"n8n\"]` in **Search Hacker News Mentions** with your keywords.\n3. Connect your Telegram Bot credentials in **Send Mention Alert**.\n\nActor: https://apify.com/ringtifetch/hacker-news-scraper",
+        "height": 230,
+        "width": 520
+      },
+      "id": "sticky-note-1",
+      "name": "Setup Guide",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [180, 20]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 4
+            }
+          ]
+        }
+      },
+      "id": "schedule-1",
+      "name": "Every 4 Hours",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/ringtifetch~hacker-news-scraper/run-sync-get-dataset-items",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "token",
+              "value": "={{ $env.APIFY_TOKEN }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\n  \"feeds\": [],\n  \"searchQueries\": [\"apify\", \"n8n\"],\n  \"searchContentType\": \"all\",\n  \"searchSort\": \"date\",\n  \"maxSearchResults\": 20,\n  \"lastNDays\": 1\n}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "apify-hn-1",
+      "name": "Search Hacker News Mentions",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all().map(i => i.json).filter(x => x.itemId);\nif (items.length === 0) return [{ json: { empty: true, message: '' } }];\nconst lines = items.slice(0, 15).map(x => `- [${x.recordType}] ${x.title || '(comment)'} by ${x.author || 'anon'} (${x.points ?? 0} pts): ${x.hnUrl}`);\nreturn [{ json: { empty: false, count: items.length, message: `New Hacker News Mentions (${items.length}):\\n\\n` + lines.join('\\n') } }];"
+      },
+      "id": "format-hn-1",
+      "name": "Format Alert Message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [720, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.empty }}",
+              "value2": false
+            }
+          ]
+        }
+      },
+      "id": "if-mentions-1",
+      "name": "Has New Mentions?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [960, 300]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_CHAT_ID }}",
+        "text": "={{ $json.message }}"
+      },
+      "id": "telegram-alert-1",
+      "name": "Send Mention Alert",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [1220, 220]
+    }
+  ],
+  "connections": {
+    "Every 4 Hours": {
+      "main": [[{ "node": "Search Hacker News Mentions", "type": "main", "index": 0 }]]
+    },
+    "Search Hacker News Mentions": {
+      "main": [[{ "node": "Format Alert Message", "type": "main", "index": 0 }]]
+    },
+    "Format Alert Message": {
+      "main": [[{ "node": "Has New Mentions?", "type": "main", "index": 0 }]]
+    },
+    "Has New Mentions?": {
+      "main": [[{ "node": "Send Mention Alert", "type": "main", "index": 0 }], []]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
