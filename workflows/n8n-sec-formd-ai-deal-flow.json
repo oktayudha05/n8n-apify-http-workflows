@@ -1,0 +1,725 @@
+{
+  "name": "Score SEC Form D Startup Funding Leads with Apify, OpenAI, Google Sheets, and Slack",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Score SEC Form D Startup Funding Leads with Apify, OpenAI, Google Sheets, and Slack\n\n### How it works\nThis workflow monitors official US SEC EDGAR Form D filings every morning, filters out pooled investment funds (hedge/PE funds) and duplicate alerts, scores every newly funded operating startup against your target ICP with OpenAI structured outputs, logs all deals into a deduplicated Google Sheet CRM, and sends tiered Slack notifications (instant VIP alerts for large or high-fit raises, plus a daily digest for qualified leads).\n\n### Setup steps\n1. **Apify API Token:** Create a **Bearer Auth** credential in n8n using your token from [Apify Settings > Integrations](https://console.apify.com/settings/integrations) and select it in **2. Fetch New SEC Form D Rounds**.\n2. **OpenAI Credential:** Connect your OpenAI API credential in **3. Score Leads and Draft Angles (OpenAI)**.\n3. **Google Sheets CRM:** Create a spreadsheet with columns `Accession Number`, `Company`, `Amount Sold (USD)`, `Total Offering (USD)`, `Industry`, `Location`, `Executive`, `ICP Score`, `Fit Tier`, `AI Rationale`, `Outreach Angle`, `SEC Filing URL`, then link it in **4. Save Deals to Google Sheets**.\n4. **Slack Alerts:** Connect your Slack OAuth2 credential and select channels in **5a. Send VIP Deal Alert (Slack)** and **5b. Send Qualified Digest (Slack)**.\n5. **Configure ICP:** Edit **1. Set Funding Search and ICP** to customize states, industries, minimum funding amount, VIP threshold, and your ideal customer profile.\n\n### Customization\n- Swap Google Sheets for HubSpot, Airtable, or Pipedrive if your sales team runs another CRM.\n- Quiet days (weekends and US federal holidays with 0 new filings) exit cleanly at **No New Rounds Today** and incur `$0` in Apify event fees (zero actor-start fee).\n- Actor docs and schema: [SEC EDGAR & Form D Startup Funding Scraper](https://apify.com/ringtifetch/sec-edgar-filings-scraper)",
+        "height": 760,
+        "width": 440
+      },
+      "id": "10000000-0000-4000-8000-000000000001",
+      "name": "Workflow Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -380,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 1. Trigger, configure ICP, and fetch Form D filings\nStarts manually or every day at 8 AM, reads your target filters and ICP from **1. Set Funding Search and ICP**, builds the request payload, and fetches newly filed US operating startup rounds from Apify over plain HTTP.",
+        "height": 420,
+        "width": 1000,
+        "color": 7
+      },
+      "id": "10000000-0000-4000-8000-000000000002",
+      "name": "Stage 1 Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 2. Normalize batch and skip quiet days\nCleans USD amounts, locations, and executive names, then checks whether new filings exist. On weekends or US holidays with zero new filings, the workflow halts cleanly at **No New Rounds Today**.",
+        "height": 420,
+        "width": 720,
+        "color": 7
+      },
+      "id": "10000000-0000-4000-8000-000000000003",
+      "name": "Stage 2 Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1140,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 3. Score ICP fit and draft outreach angles\nScores all new startups in a single OpenAI structured JSON response (`0-100`), assigns `VIP` / `Qualified` / `Low` fit tiers, explains the rationale, and drafts a tailored outreach angle for the named executive.",
+        "height": 420,
+        "width": 540,
+        "color": 7
+      },
+      "id": "10000000-0000-4000-8000-000000000004",
+      "name": "Stage 3 Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1900,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 4. Log to Google Sheets CRM and send tiered Slack alerts\nUpserts every scored deal into Google Sheets by `Accession Number`, then routes high-priority VIP deals to an instant Slack alert and remaining qualified deals into a compact daily digest.",
+        "height": 540,
+        "width": 1280,
+        "color": 7
+      },
+      "id": "10000000-0000-4000-8000-000000000005",
+      "name": "Stage 4 Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2480,
+        40
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "20000000-0000-4000-8000-000000000001",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        160,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "20000000-0000-4000-8000-000000000002",
+      "name": "Daily 8 AM Schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        160,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "duplicateItem": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cfg-min-sold",
+              "name": "minAmountSoldUsd",
+              "type": "number",
+              "value": 500000
+            },
+            {
+              "id": "cfg-vip-usd",
+              "name": "vipAmountUsd",
+              "type": "number",
+              "value": 5000000
+            },
+            {
+              "id": "cfg-states",
+              "name": "states",
+              "type": "string",
+              "value": ""
+            },
+            {
+              "id": "cfg-industries",
+              "name": "industries",
+              "type": "string",
+              "value": ""
+            },
+            {
+              "id": "cfg-days",
+              "name": "lastNDays",
+              "type": "number",
+              "value": 3
+            },
+            {
+              "id": "cfg-max",
+              "name": "maxItems",
+              "type": "number",
+              "value": 20
+            },
+            {
+              "id": "cfg-sync-key",
+              "name": "syncKey",
+              "type": "string",
+              "value": "daily-sec-formd-icp-pipeline"
+            },
+            {
+              "id": "cfg-min-score",
+              "name": "minimumIcpScore",
+              "type": "number",
+              "value": 65
+            },
+            {
+              "id": "cfg-icp",
+              "name": "targetIcp",
+              "type": "string",
+              "value": "US operating B2B SaaS, AI, fintech, developer tools, or healthcare tech startups raising Seed to Series B that are likely expanding engineering, go-to-market, or security operations."
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "20000000-0000-4000-8000-000000000003",
+      "name": "1. Set Funding Search and ICP",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        400,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.first().json || {};\nconst splitCsv = (val) => String(val || '').split(',').map((s) => s.trim()).filter(Boolean);\n\nconst config = {\n  minAmountSoldUsd: Math.max(0, Number(raw.minAmountSoldUsd) || 0),\n  vipAmountUsd: Math.max(100000, Number(raw.vipAmountUsd) || 5000000),\n  states: splitCsv(raw.states).map((s) => s.toUpperCase()),\n  industries: splitCsv(raw.industries),\n  lastNDays: Math.min(30, Math.max(1, Number(raw.lastNDays) || 3)),\n  maxItems: Math.min(50, Math.max(1, Number(raw.maxItems) || 20)),\n  syncKey: String(raw.syncKey || 'daily-sec-formd-icp-pipeline').trim(),\n  minimumIcpScore: Math.min(100, Math.max(0, Number(raw.minimumIcpScore) || 65)),\n  targetIcp: String(raw.targetIcp || 'US B2B technology startups raising venture capital.').trim(),\n};\n\nconst actorInput = {\n  mode: 'formD',\n  lastNDays: config.lastNDays,\n  maxItems: config.maxItems,\n  excludePooledInvestmentFunds: true,\n  includeAmendments: false,\n  minAmountSoldUsd: config.minAmountSoldUsd,\n  states: config.states,\n  industries: config.industries,\n  syncKey: config.syncKey,\n  onlyNew: true,\n};\n\nreturn [{ json: { config, actorInput } }];"
+      },
+      "id": "20000000-0000-4000-8000-000000000004",
+      "name": "Build Apify Request Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        640,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/ringtifetch~sec-edgar-filings-scraper/run-sync-get-dataset-items",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.actorInput) }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "20000000-0000-4000-8000-000000000005",
+      "name": "2. Fetch New SEC Form D Rounds",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        880,
+        260
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all().map((i) => i.json || {});\nconst fmtUsd = (val) => {\n  if (val === null || val === undefined || !Number.isFinite(Number(val))) return 'N/A';\n  const n = Number(val);\n  if (n >= 1e9) return `$${(n / 1e9).toFixed(2)}B`;\n  if (n >= 1e6) return `$${(n / 1e6).toFixed(2)}M`;\n  if (n >= 1e3) return `$${Math.round(n / 1e3)}K`;\n  return `$${n.toLocaleString('en-US')}`;\n};\n\nconst seen = new Set();\nconst deals = [];\n\nfor (const r of items) {\n  if (r.recordType !== 'form_d' || r.changeStatus !== 'new' || !r.accessionNumber) continue;\n  if (seen.has(r.accessionNumber)) continue;\n  seen.add(r.accessionNumber);\n\n  const location = [r.issuerCity, r.issuerState || r.issuerCountry].filter(Boolean).join(', ') || 'Unknown';\n  const executive = r.primaryExecutiveName\n    ? (r.primaryExecutiveTitle ? `${r.primaryExecutiveName} (${r.primaryExecutiveTitle})` : r.primaryExecutiveName)\n    : 'Not listed';\n\n  deals.push({\n    accessionNumber: String(r.accessionNumber),\n    companyName: String(r.companyName || 'Unknown'),\n    filingDate: r.filingDate || '',\n    industryGroup: r.industryGroup || 'Other',\n    location,\n    amountSoldUsd: Number.isFinite(Number(r.amountSoldUsd)) ? Number(r.amountSoldUsd) : 0,\n    amountSoldFormatted: fmtUsd(r.amountSoldUsd),\n    totalOfferingUsd: Number.isFinite(Number(r.totalOfferingUsd)) ? Number(r.totalOfferingUsd) : null,\n    totalOfferingFormatted: r.isIndefiniteOffering ? 'Indefinite' : fmtUsd(r.totalOfferingUsd),\n    executive,\n    isRule506c: Boolean(r.fundingSignals?.isRule506cGeneralSolicitation),\n    isLargeRound10MPlus: Boolean(r.fundingSignals?.isLargeRound10MPlus),\n    filingUrl: r.filingUrl || '',\n  });\n}\n\ndeals.sort((a, b) => b.amountSoldUsd - a.amountSoldUsd);\nconst capped = deals.slice(0, 20);\n\nreturn [{ json: { count: capped.length, deals: capped } }];"
+      },
+      "id": "20000000-0000-4000-8000-000000000006",
+      "name": "Normalize and Cap New Rounds",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "version": 2,
+            "leftValue": "",
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-has-deals",
+              "leftValue": "={{ $json.count }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "20000000-0000-4000-8000-000000000007",
+      "name": "Has New Form D Rounds?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1440,
+        260
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "20000000-0000-4000-8000-000000000008",
+      "name": "No New Rounds Today",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1680,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "text",
+        "operation": "response",
+        "modelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "gpt-4.1-mini"
+        },
+        "responses": {
+          "values": [
+            {
+              "role": "user",
+              "type": "text",
+              "content": "=Target ICP:\n{{ $(\"Build Apify Request Payload\").first().json.config.targetIcp }}\n\nMinimum qualified score: {{ $(\"Build Apify Request Payload\").first().json.config.minimumIcpScore }}\nVIP funding threshold USD: {{ $(\"Build Apify Request Payload\").first().json.config.vipAmountUsd }}\n\nEvaluate every newly funded SEC Form D startup below exactly once and preserve each accessionNumber:\n{{ JSON.stringify($json.deals) }}"
+            }
+          ]
+        },
+        "simplify": true,
+        "builtInTools": {},
+        "options": {
+          "store": false,
+          "maxTokens": 3500,
+          "instructions": "You are a B2B revenue operations analyst. Score each SEC Form D startup from 0 to 100 against the target ICP, assign fitTier (VIP, Qualified, or Low), write a concise 1-sentence rationale, and write a practical 1-sentence outreach angle referencing the executive and funding stage. Return strictly valid JSON matching the schema with one entry per accessionNumber.",
+          "textFormat": {
+            "textOptions": {
+              "name": "sec_formd_lead_scores",
+              "type": "json_schema",
+              "strict": true,
+              "description": "Structured ICP scores and outreach angles for SEC Form D startup funding leads.",
+              "schema": "{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"results\"],\"properties\":{\"results\":{\"type\":\"array\",\"minItems\":1,\"maxItems\":20,\"items\":{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"accessionNumber\",\"icpScore\",\"fitTier\",\"rationale\",\"outreachAngle\"],\"properties\":{\"accessionNumber\":{\"type\":\"string\",\"minLength\":1},\"icpScore\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":100},\"fitTier\":{\"type\":\"string\",\"enum\":[\"VIP\",\"Qualified\",\"Low\"]},\"rationale\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":300},\"outreachAngle\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":300}}}}}}"
+            }
+          }
+        }
+      },
+      "id": "20000000-0000-4000-8000-000000000009",
+      "name": "3. Score Leads and Draft Angles (OpenAI)",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 2.3,
+      "position": [
+        1960,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const config = $('Build Apify Request Payload').first().json.config;\nconst deals = $('Normalize and Cap New Rounds').first().json.deals || [];\nconst aiRaw = $input.first().json || {};\n\nlet parsed = null;\nconst candidates = [\n  aiRaw.output_text,\n  aiRaw.text,\n  aiRaw.output?.[0]?.content?.[0]?.text,\n  aiRaw.choices?.[0]?.message?.content,\n];\n\nfor (const candidate of candidates) {\n  if (!candidate) continue;\n  if (typeof candidate === 'object' && Array.isArray(candidate.results)) {\n    parsed = candidate;\n    break;\n  }\n  if (typeof candidate === 'string') {\n    try {\n      const obj = JSON.parse(candidate);\n      if (obj && Array.isArray(obj.results)) {\n        parsed = obj;\n        break;\n      }\n    } catch {}\n  }\n}\n\nconst scoreMap = new Map();\nfor (const row of (parsed?.results || [])) {\n  if (row && row.accessionNumber) scoreMap.set(String(row.accessionNumber), row);\n}\n\nconst enriched = deals.map((d) => {\n  const ai = scoreMap.get(d.accessionNumber) || {};\n  const icpScore = Number.isFinite(Number(ai.icpScore)) ? Math.max(0, Math.min(100, Math.round(Number(ai.icpScore)))) : 50;\n  const isVip = ai.fitTier === 'VIP' || icpScore >= 85 || d.amountSoldUsd >= config.vipAmountUsd;\n  const isQualified = !isVip && (ai.fitTier === 'Qualified' || icpScore >= config.minimumIcpScore);\n  const fitTier = isVip ? 'VIP' : (isQualified ? 'Qualified' : 'Low');\n\n  return {\n    ...d,\n    icpScore,\n    fitTier,\n    isVip,\n    isQualified,\n    rationale: String(ai.rationale || 'Matched Form D funding criteria.').trim(),\n    outreachAngle: String(ai.outreachAngle || `Congratulate ${d.executive} on the recent ${d.amountSoldFormatted} raise.`).trim(),\n    scoredAt: new Date().toISOString(),\n  };\n});\n\nenriched.sort((a, b) => (b.icpScore - a.icpScore) || (b.amountSoldUsd - a.amountSoldUsd));\n\nconst vipDeals = enriched.filter((d) => d.isVip);\nconst digestDeals = enriched.filter((d) => d.isQualified);\n\nreturn [{\n  json: {\n    totalScored: enriched.length,\n    vipCount: vipDeals.length,\n    digestCount: digestDeals.length,\n    allDeals: enriched,\n    vipDeals,\n    digestDeals,\n  }\n}];"
+      },
+      "id": "20000000-0000-4000-8000-000000000010",
+      "name": "Validate and Merge AI Scores",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2220,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const deals = $input.first().json.allDeals || [];\nreturn deals.map((d) => ({ json: d }));"
+      },
+      "id": "20000000-0000-4000-8000-000000000011",
+      "name": "Expand Deals for Google Sheets",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2540,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "id",
+          "value": "0",
+          "cachedResultName": "Deals"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "Accession Number"
+          ],
+          "value": {
+            "Accession Number": "={{ $json.accessionNumber }}",
+            "Company": "={{ $json.companyName }}",
+            "Amount Sold (USD)": "={{ $json.amountSoldUsd }}",
+            "Total Offering (USD)": "={{ $json.totalOfferingFormatted }}",
+            "Industry": "={{ $json.industryGroup }}",
+            "Location": "={{ $json.location }}",
+            "Executive": "={{ $json.executive }}",
+            "ICP Score": "={{ $json.icpScore }}",
+            "Fit Tier": "={{ $json.fitTier }}",
+            "AI Rationale": "={{ $json.rationale }}",
+            "Outreach Angle": "={{ $json.outreachAngle }}",
+            "SEC Filing URL": "={{ $json.filingUrl }}"
+          },
+          "schema": [
+            { "id": "Accession Number", "displayName": "Accession Number", "type": "string", "display": true, "required": false, "defaultMatch": false, "canBeUsedToMatch": true },
+            { "id": "Company", "displayName": "Company", "type": "string", "display": true, "required": false, "defaultMatch": false, "canBeUsedToMatch": true },
+            { "id": "Amount Sold (USD)", "displayName": "Amount Sold (USD)", "type": "number", "display": true, "required": false, "defaultMatch": false, "canBeUsedToMatch": true },
+            { "id": "Total Offering (USD)", "displayName": "Total Offering (USD)", "type": "string", "display": true, "required": false, "defaultMatch": false, "canBeUsedToMatch": true },
+            { "id": "Industry", "displayName": "Industry", "type": "string", "display": true, "required": false, "defaultMatch": false, "canBeUsedToMatch": true },
+            { "id": "Location", "displayName": "Location", "type": "string", "display": true, "required": false, "defaultMatch": false, "canBeUsedToMatch": true },
+            { "id": "Executive", "displayName": "Executive", "type": "string", "display": true, "required": false, "defaultMatch": false, "canBeUsedToMatch": true },
+            { "id": "ICP Score", "displayName": "ICP Score", "type": "number", "display": true, "required": false, "defaultMatch": false, "canBeUsedToMatch": true },
+            { "id": "Fit Tier", "displayName": "Fit Tier", "type": "string", "display": true, "required": false, "defaultMatch": false, "canBeUsedToMatch": true },
+            { "id": "AI Rationale", "displayName": "AI Rationale", "type": "string", "display": true, "required": false, "defaultMatch": false, "canBeUsedToMatch": true },
+            { "id": "Outreach Angle", "displayName": "Outreach Angle", "type": "string", "display": true, "required": false, "defaultMatch": false, "canBeUsedToMatch": true },
+            { "id": "SEC Filing URL", "displayName": "SEC Filing URL", "type": "string", "display": true, "required": false, "defaultMatch": false, "canBeUsedToMatch": true }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "useAppend": true
+        }
+      },
+      "id": "20000000-0000-4000-8000-000000000012",
+      "name": "4. Save Deals to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2780,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const summary = $('Validate and Merge AI Scores').first().json;\nconst vipDeals = summary.vipDeals || [];\nconst digestDeals = summary.digestDeals || [];\n\nconst vipLines = vipDeals.map((d) => [\n  `*${d.companyName}* | ${d.amountSoldFormatted} sold / ${d.totalOfferingFormatted} offering (${d.industryGroup}, ${d.location})`,\n  `ICP Score: *${d.icpScore}/100* | Exec: ${d.executive} | <${d.filingUrl}|SEC Filing>`,\n  `Why fit: ${d.rationale}`,\n  `Outreach angle: _${d.outreachAngle}_`,\n].join('\\n'));\n\nconst digestLines = digestDeals.map((d) =>\n  `- *${d.companyName}* (${d.icpScore}/100): ${d.amountSoldFormatted} (${d.industryGroup}, ${d.location}) | Exec: ${d.executive} | ${d.rationale} | <${d.filingUrl}|SEC Filing>`\n);\n\nreturn [{\n  json: {\n    vipCount: vipDeals.length,\n    digestCount: digestDeals.length,\n    vipMessage: vipDeals.length > 0 ? `*VIP SEC Form D Funding Alerts (${vipDeals.length})*\\n\\n${vipLines.join('\\n\\n')}` : '',\n    digestMessage: digestDeals.length > 0 ? `*Daily Qualified SEC Form D Digest (${digestDeals.length})*\\n${digestLines.join('\\n')}` : '',\n  }\n}];"
+      },
+      "id": "20000000-0000-4000-8000-000000000013",
+      "name": "Build Tiered Slack Payloads",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3020,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "version": 2,
+            "leftValue": "",
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-vip",
+              "leftValue": "={{ $json.vipCount }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "20000000-0000-4000-8000-000000000014",
+      "name": "Has VIP Deals?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3260,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "version": 2,
+            "leftValue": "",
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-digest",
+              "leftValue": "={{ $json.digestCount }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "20000000-0000-4000-8000-000000000015",
+      "name": "Has Digest Deals?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3260,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "post",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": ""
+        },
+        "messageType": "text",
+        "text": "={{ $json.vipMessage }}",
+        "otherOptions": {
+          "unfurl_links": false,
+          "unfurl_media": false,
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "20000000-0000-4000-8000-000000000016",
+      "name": "5a. Send VIP Deal Alert (Slack)",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.5,
+      "position": [
+        3520,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "post",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": ""
+        },
+        "messageType": "text",
+        "text": "={{ $json.digestMessage }}",
+        "otherOptions": {
+          "unfurl_links": false,
+          "unfurl_media": false,
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "20000000-0000-4000-8000-000000000017",
+      "name": "5b. Send Qualified Digest (Slack)",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.5,
+      "position": [
+        3520,
+        380
+      ]
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "1. Set Funding Search and ICP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily 8 AM Schedule": {
+      "main": [
+        [
+          {
+            "node": "1. Set Funding Search and ICP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "1. Set Funding Search and ICP": {
+      "main": [
+        [
+          {
+            "node": "Build Apify Request Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Apify Request Payload": {
+      "main": [
+        [
+          {
+            "node": "2. Fetch New SEC Form D Rounds",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "2. Fetch New SEC Form D Rounds": {
+      "main": [
+        [
+          {
+            "node": "Normalize and Cap New Rounds",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize and Cap New Rounds": {
+      "main": [
+        [
+          {
+            "node": "Has New Form D Rounds?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has New Form D Rounds?": {
+      "main": [
+        [
+          {
+            "node": "3. Score Leads and Draft Angles (OpenAI)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No New Rounds Today",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "3. Score Leads and Draft Angles (OpenAI)": {
+      "main": [
+        [
+          {
+            "node": "Validate and Merge AI Scores",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate and Merge AI Scores": {
+      "main": [
+        [
+          {
+            "node": "Expand Deals for Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Expand Deals for Google Sheets": {
+      "main": [
+        [
+          {
+            "node": "4. Save Deals to Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "4. Save Deals to Google Sheets": {
+      "main": [
+        [
+          {
+            "node": "Build Tiered Slack Payloads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Tiered Slack Payloads": {
+      "main": [
+        [
+          {
+            "node": "Has VIP Deals?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Has Digest Deals?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has VIP Deals?": {
+      "main": [
+        [
+          {
+            "node": "5a. Send VIP Deal Alert (Slack)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Has Digest Deals?": {
+      "main": [
+        [
+          {
+            "node": "5b. Send Qualified Digest (Slack)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}
