@@ -1,0 +1,181 @@
+{
+  "name": "Weekly Active Podcast Outreach Leads to Slack (n8n + Apify)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Weekly Active Podcast Outreach Leads\n\n**What it does:** Searches Apple Podcasts every Monday morning, parses live RSS feeds over plain HTTP with `onlyWithEmail: true`, `onlyActive: true`, `syncKey`, and `onlyNew: true`, then sends a clean Slack digest of newly discovered active hosts ready for guesting or sponsorship outreach.\n\n**Setup:**\n1. Set environment variable `APIFY_TOKEN` from Apify Settings > Integrations.\n2. Edit `keywords`, `country`, `languages`, or `minEpisodes` inside **Find Active Podcast Hosts**.\n3. Connect your Slack credential and pick a destination channel in **Send Slack Alert**.\n\n**Cost and Quiet Weeks:** Zero actor-start fee. If a weekly run finds 0 new reachable shows, **Has New Hosts?** stops cleanly and Apify charges $0 in event fees.\n\nActor: https://apify.com/ringtifetch/active-podcast-contact-finder",
+        "height": 300,
+        "width": 560
+      },
+      "id": "sticky-note-setup",
+      "name": "Setup Guide",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [160, 0]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "weeksInterval": 1,
+              "triggerAtDay": [1],
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "id": "schedule-weekly-1",
+      "name": "Weekly Monday 9 AM Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [180, 360]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/ringtifetch~active-podcast-contact-finder/run-sync-get-dataset-items",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "token",
+              "value": "={{ $env.APIFY_TOKEN }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\n  \"mode\": \"search\",\n  \"keywords\": [\"B2B SaaS\", \"AI startups\"],\n  \"country\": \"us\",\n  \"maxItems\": 25,\n  \"onlyActive\": true,\n  \"activeThresholdDays\": 60,\n  \"onlyWithEmail\": true,\n  \"minEpisodes\": 5,\n  \"languages\": [\"en\"],\n  \"maxEpisodesPerPodcast\": 3,\n  \"syncKey\": \"weekly-podcast-outreach-leads\",\n  \"onlyNew\": true\n}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "apify-podcast-fetch-1",
+      "name": "Find Active Podcast Hosts",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [440, 360],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-record-type",
+              "leftValue": "={{ $json.recordType }}",
+              "rightValue": "podcast",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "cond-change-status",
+              "leftValue": "={{ $json.changeStatus }}",
+              "rightValue": "new",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-new-hosts-1",
+      "name": "Has New Hosts?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [700, 360]
+    },
+    {
+      "parameters": {
+        "jsCode": "const shows = $input.all().map((item) => item.json).filter((p) => p.recordType === 'podcast' && p.podcastKey && p.email);\nif (shows.length === 0) return [];\n\nshows.sort((a, b) => {\n  const cadenceDiff = (Number(b.episodesPerMonth) || 0) - (Number(a.episodesPerMonth) || 0);\n  if (cadenceDiff !== 0) return cadenceDiff;\n  return (Number(b.totalEpisodesInFeed) || 0) - (Number(a.totalEpisodesInFeed) || 0);\n});\n\nconst lines = shows.slice(0, 20).map((p) => {\n  const host = p.author || p.ownerName || 'Unknown host';\n  const cadence = p.episodesPerMonth !== null && p.episodesPerMonth !== undefined ? `${p.episodesPerMonth} eps/mo` : 'N/A';\n  const recency = p.daysSinceLastEpisode !== null && p.daysSinceLastEpisode !== undefined ? `${p.daysSinceLastEpisode}d ago` : 'recent';\n  const provider = p.hostingProvider || 'Unknown host';\n  const badges = [];\n  if (p.leadSignals?.isWeeklyOrMore) badges.push('Weekly+');\n  if (p.leadSignals?.hasTranscript) badges.push('Transcript');\n  const badgeText = badges.length > 0 ? ` [${badges.join(', ')}]` : '';\n  const latestEp = p.latestEpisodeTitle ? ` | Latest: \"${p.latestEpisodeTitle.slice(0, 70)}\"` : '';\n  const link = p.websiteUrl || p.appleUrl || p.feedUrl;\n  const linkPart = link ? ` | <${link}|Show Link>` : '';\n  const social = p.socialLinks?.linkedin ? ` | <${p.socialLinks.linkedin}|LinkedIn>` : (p.socialLinks?.x ? ` | <${p.socialLinks.x}|X>` : '');\n  return `- *${p.title || 'Untitled Podcast'}* (${host}): ${p.email} (${p.emailSource || 'rss'}) | ${cadence}, last ep ${recency}, ${p.totalEpisodesInFeed || 0} eps, ${provider}${badgeText}${latestEp}${linkPart}${social}`;\n});\n\nconst extra = shows.length > 20 ? `\\n...and ${shows.length - 20} more active podcast contacts.` : '';\nconst message = `*New Active Podcast Host Contacts (${shows.length})*\\n${lines.join('\\n')}${extra}`;\n\nreturn [{ json: { count: shows.length, message } }];"
+      },
+      "id": "format-digest-1",
+      "name": "Format Outreach Digest",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [960, 280]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "C0123456789",
+          "mode": "id"
+        },
+        "text": "={{ $json.message }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "slack-notify-1",
+      "name": "Send Slack Alert",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [1220, 280]
+    }
+  ],
+  "connections": {
+    "Weekly Monday 9 AM Trigger": {
+      "main": [
+        [
+          {
+            "node": "Find Active Podcast Hosts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Active Podcast Hosts": {
+      "main": [
+        [
+          {
+            "node": "Has New Hosts?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has New Hosts?": {
+      "main": [
+        [
+          {
+            "node": "Format Outreach Digest",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Format Outreach Digest": {
+      "main": [
+        [
+          {
+            "node": "Send Slack Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
