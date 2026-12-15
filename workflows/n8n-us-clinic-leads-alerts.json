@@ -1,0 +1,246 @@
+{
+  "name": "Weekly New US Medical Clinic Leads to Slack (CMS NPI Registry + Apify)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Weekly New US Medical Clinic Leads\n\n### How it works\nThis workflow runs on a weekly or daily schedule, queries the official CMS NPPES NPI Registry v2.1 API over plain HTTP via Apify, filters for newly registered US clinics with a phone number and named Authorized Official decision-maker, skips already-seen NPIs using incremental sync state (`syncKey` + `onlyNew: true`), and posts a clean Slack digest.\n\nIf a scheduled run finds zero new clinics matching your filters, the workflow stops cleanly and incurs $0 in Apify event fees (zero actor-start fee).\n\n### Setup steps\n1. **Apify API Token:** Create a **Bearer Auth** credential in n8n using your API token from [Apify Settings > Integrations](https://console.apify.com/settings/integrations), then attach it to **Fetch New US Clinics**.\n2. **Slack Credential:** Connect your Slack OAuth2 credential inside **Send Slack Clinic Alert** and select your target channel.\n3. **Initialize Sync State:** Click **Test workflow** once to seed the `syncKey` state and verify Slack formatting before activating.\n\n### Customization\n- Edit the JSON body in **Fetch New US Clinics** to change `states`, `specialties` (e.g. `[\"Dentist\"]`, `[\"Urgent Care\"]`, `[\"Physical Therapist\"]`), `postalCodes`, or `enumeratedLastNDays`.\n- Switch **Daily/Weekly Trigger** from weekly to daily if you monitor high-volume states.\n- Replace **Send Slack Clinic Alert** with HubSpot, Salesforce, Google Sheets, Clay, or Email.\n- Actor docs and schema: [US Clinic Lead Finder](https://apify.com/ringtifetch/us-clinic-lead-finder)",
+        "height": 600,
+        "width": 420
+      },
+      "id": "c1d2e3f4-0001-4000-8000-000000000001",
+      "name": "Workflow Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -300,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### 1. Schedule and Fetch New US Clinics\nRuns on your chosen cadence and calls **US Clinic Lead Finder** over plain HTTP (`run-sync-get-dataset-items`) with automatic ZIP-prefix sharding.\nSelect your **Bearer Auth** Apify credential in the HTTP Request node and adjust `states`, `specialties`, or `enumeratedLastNDays` in the JSON body.",
+        "height": 400,
+        "width": 540,
+        "color": 7
+      },
+      "id": "c1d2e3f4-0002-4000-8000-000000000002",
+      "name": "Stage 1 Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        160,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### 2. Skip Empty Runs and Format Digest\n**Has New Clinics?** exits cleanly when zero new clinics are found.\n**Format Clinic Leads Digest** sorts newly enumerated practices newest-first and builds a Slack digest with decision-maker names, titles, phones, and NPPES links.",
+        "height": 400,
+        "width": 540,
+        "color": 7
+      },
+      "id": "c1d2e3f4-0003-4000-8000-000000000003",
+      "name": "Stage 2 Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        740,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### 3. Deliver Slack Clinic Alert\nConnect your Slack credential and pick a destination channel (for example `#clinic-leads` or `#healthcare-sales`).",
+        "height": 400,
+        "width": 340,
+        "color": 7
+      },
+      "id": "c1d2e3f4-0004-4000-8000-000000000004",
+      "name": "Stage 3 Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1320,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "weeksInterval": 1,
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "d1d2e3f4-0001-4000-8000-000000000001",
+      "name": "Daily/Weekly Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        240,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/ringtifetch~us-clinic-lead-finder/run-sync-get-dataset-items",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\n  \"mode\": \"new_clinics\",\n  \"states\": [\"CA\", \"TX\"],\n  \"specialties\": [\"Urgent Care\", \"Dentist\"],\n  \"entityType\": \"NPI-2\",\n  \"enumeratedLastNDays\": 30,\n  \"onlyActive\": true,\n  \"onlyWithPhone\": true,\n  \"onlyWithAuthorizedOfficial\": true,\n  \"maxItems\": 50,\n  \"enableZipSharding\": true,\n  \"syncKey\": \"n8n-weekly-us-clinic-leads\",\n  \"onlyNew\": true\n}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "d1d2e3f4-0002-4000-8000-000000000002",
+      "name": "Fetch New US Clinics",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        500,
+        320
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-has-npi",
+              "leftValue": "={{ $json.npi }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "cond-change-status",
+              "leftValue": "={{ $json.changeStatus }}",
+              "rightValue": "new",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "d1d2e3f4-0003-4000-8000-000000000003",
+      "name": "Has New Clinics?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        820,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const clinics = $input.all()\n  .map((item) => item.json)\n  .filter((c) => c && c.npi && c.changeStatus === 'new');\n\nif (clinics.length === 0) return [];\n\nclinics.sort((a, b) => {\n  const dateA = a.enumerationDate || '';\n  const dateB = b.enumerationDate || '';\n  if (dateB !== dateA) return dateB.localeCompare(dateA);\n  return (a.displayName || '').localeCompare(b.displayName || '');\n});\n\nconst lines = clinics.slice(0, 20).map((c) => {\n  const name = c.displayName || c.organizationName || `NPI ${c.npi}`;\n  const specialty = c.primarySpecialty || 'Healthcare Clinic';\n  const loc = [c.practiceCity, c.practiceState].filter(Boolean).join(', ') || 'US';\n  const contact = c.authorizedOfficialName\n    ? (c.authorizedOfficialTitle ? `${c.authorizedOfficialName} (${c.authorizedOfficialTitle})` : c.authorizedOfficialName)\n    : 'No official listed';\n  const phone = c.authorizedOfficialPhone || c.practicePhone || 'No phone';\n  const enumDate = c.enumerationDate || 'N/A';\n  const url = c.registryUrl || `https://npiregistry.cms.hhs.gov/provider-view/${c.npi}`;\n  return `- *${name}* (${specialty}, ${loc}) | Decision-Maker: ${contact} | Phone: ${phone} | Registered: ${enumDate} | <${url}|NPPES>`;\n});\n\nconst extra = clinics.length > 20 ? `\\n...and ${clinics.length - 20} more newly registered US clinics.` : '';\nconst message = `*New US Clinic Leads (${clinics.length})*\\n${lines.join('\\n')}${extra}`;\n\nreturn [{ json: { count: clinics.length, message } }];"
+      },
+      "id": "d1d2e3f4-0004-4000-8000-000000000004",
+      "name": "Format Clinic Leads Digest",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1080,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "",
+          "mode": "id"
+        },
+        "text": "={{ $json.message }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "d1d2e3f4-0005-4000-8000-000000000005",
+      "name": "Send Slack Clinic Alert",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        1440,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Daily/Weekly Trigger": {
+      "main": [
+        [
+          {
+            "node": "Fetch New US Clinics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch New US Clinics": {
+      "main": [
+        [
+          {
+            "node": "Has New Clinics?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has New Clinics?": {
+      "main": [
+        [
+          {
+            "node": "Format Clinic Leads Digest",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Format Clinic Leads Digest": {
+      "main": [
+        [
+          {
+            "node": "Send Slack Clinic Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}
