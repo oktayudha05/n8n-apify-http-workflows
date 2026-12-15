@@ -8,6 +8,7 @@ Each workflow uses incremental sync cursors or date cutoffs so scheduled runs av
 
 | Workflow File | What It Monitors | Apify Actor |
 |---|---|---|
+| [`workflows/n8n-sec-formd-funding-alerts.json`](./workflows/n8n-sec-formd-funding-alerts.json) | Daily newly funded US startups from official **SEC EDGAR Form D** XML filings (filters ~70% pooled fund noise, pre-XML `syncKey` + `onlyNew: true`, zero actor-start fee) | [SEC EDGAR & Form D Startup Funding Scraper](https://apify.com/ringtifetch/sec-edgar-filings-scraper) |
 | [`workflows/n8n-ats-hiring-signals.json`](./workflows/n8n-ats-hiring-signals.json) | Daily new job openings, salaries, tech stack & hiring signals across **Greenhouse, Lever (US/EU), Ashby, Workable, SmartRecruiters, and Recruitee** using stateful `syncKey` + `onlyNew: true` | [ATS Jobs & Hiring Signals Scraper](https://apify.com/ringtifetch/ats-jobs-scraper) |
 | [`workflows/n8n-appstore-negative-reviews.json`](./workflows/n8n-appstore-negative-reviews.json) | Daily 1-star and 2-star Apple App Store reviews across 170+ countries with OpenAI bug triage | [Apple App Store Scraper](https://apify.com/ringtifetch/apple-app-store-scraper) |
 | [`workflows/n8n-hn-brand-monitor.json`](./workflows/n8n-hn-brand-monitor.json) | Hacker News brand mentions, comments, and Who is Hiring threads every 4 hours | [Hacker News Scraper](https://apify.com/ringtifetch/hacker-news-scraper) |
@@ -18,28 +19,30 @@ Each workflow uses incremental sync cursors or date cutoffs so scheduled runs av
 1. Download any JSON file from [`workflows/`](./workflows/).
 2. In n8n, open a new workflow and click **Import from File** (or paste the JSON directly onto the canvas).
 3. Set `APIFY_TOKEN` in your n8n environment variables (from **Apify Console -> Settings -> Integrations**).
-4. Edit the target list inside the **HTTP Request** node (for example, company domains like `stripe.com`, `linear.app`, `ramp.com` or `greenhouse:stripe` in `n8n-ats-hiring-signals.json`).
+4. Adjust the filters or target list inside the **HTTP Request** node.
 5. Connect your Slack or Telegram credentials on the final notification node and activate the schedule.
 
-## Featured: Daily ATS Hiring Signals (`n8n-ats-hiring-signals.json`)
+## Featured Combo: Funding Signals + Hiring Signals for B2B Outbound
 
-The 5-node ATS workflow checks your target companies every morning at 8 AM:
+Pair these two plain-HTTP workflows to spot high-intent US startups before they hit Crunchbase or LinkedIn:
 
-1. **Daily 8 AM Trigger** starts the scheduled run.
-2. **Fetch New ATS Jobs** calls `ringtifetch~ats-jobs-scraper` over HTTP with `syncKey: "daily-hiring-signals"` and `onlyNew: true`. Filters (`keywords`, `departments`, `seniorityLevels`, `locations`) run server-side before saving or billing.
-3. **Has New Jobs?** stops quietly on days with zero new roles.
-4. **Format Hiring Digest** compiles company name, role title, normalized department, seniority, salary range, detected tech stack (80+ tools), and hiring flags (`Leadership`, `AI`, `Enterprise`).
-5. **Send Slack Alert** posts one compact digest (swap for Telegram, Discord, HubSpot, or Clay).
+1. **Daily SEC Form D Startup Funding Alerts (`n8n-sec-formd-funding-alerts.json`)**: pulls newly filed Form D rounds from official SEC EDGAR XML, drops ~70% hedge/PE/VC fund noise, extracts amount sold, offering size, industry, location, and executive names, and skips already-seen filings before XML fetch (`syncKey` + `onlyNew: true`). Zero actor-start fee means weekend 0-result runs cost `$0`.
+2. **Daily ATS Hiring Signals (`n8n-ats-hiring-signals.json`)**: monitors Greenhouse, Lever, Ashby, Workable, SmartRecruiters, and Recruitee boards for leadership hires, salaries, and 80+ tech-stack keywords.
 
-### Direct `curl` Example (Company Rollup for Clay / Sheets)
+### Direct `curl` Example (SEC Form D Startup Funding Leads)
 
 ```bash
-curl -X POST "https://api.apify.com/v2/acts/ringtifetch~ats-jobs-scraper/run-sync-get-dataset-items?token=YOUR_APIFY_TOKEN" \
+curl -X POST "https://api.apify.com/v2/acts/ringtifetch~sec-edgar-filings-scraper/run-sync-get-dataset-items?token=YOUR_APIFY_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
-    "targets": ["stripe.com", "linear.app", "ramp.com"],
-    "mode": "companies_summary",
-    "includeDescription": false
+    "mode": "formD",
+    "lastNDays": 3,
+    "maxItems": 20,
+    "excludePooledInvestmentFunds": true,
+    "includeAmendments": false,
+    "minAmountSoldUsd": 500000,
+    "syncKey": "daily-form-d-funding",
+    "onlyNew": true
   }'
 ```
 
