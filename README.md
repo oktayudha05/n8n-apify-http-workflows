@@ -4,6 +4,18 @@ Ready-to-import n8n workflow JSON templates built around lightweight, plain-HTTP
 
 The production pipelines below use native n8n **HTTP Bearer Auth** credentials, quiet-day guards (so weekends and empty runs never trigger OpenAI or blank alerts), batched OpenAI strict `json_schema` scoring, deduplicated Google Sheets `appendOrUpdate`, and tiered Slack or Telegram notifications.
 
+## The Actors Behind These Workflows
+
+Each workflow calls one pay-per-event Actor. Small runs cost cents, and every Actor page has a prefilled example input you can run as is.
+
+| Actor | What it returns | Price |
+|---|---|---|
+| [ATS Jobs & Hiring Signals](https://apify.com/ringtifetch/ats-jobs-scraper) | Jobs, salary, tech stack, hiring signals from 6 ATS platforms | $1.00 / 1,000 jobs |
+| [SEC EDGAR & Form D Funding](https://apify.com/ringtifetch/sec-edgar-filings-scraper) | Parsed Form D funding rounds, pooled funds filtered out | $2.50 / 1,000 leads, $0 start fee |
+| [Telegram Channel](https://apify.com/ringtifetch/telegram-channel-scraper) | Public channel posts, views, clean Markdown, no login | $0.50 / 1,000 messages |
+| [Apple App Store](https://apify.com/ringtifetch/apple-app-store-scraper) | Reviews, ratings, ASO rankings, top charts, 170+ countries | $0.25 / 1,000 reviews |
+| [Hacker News](https://apify.com/ringtifetch/hacker-news-scraper) | Stories, comments, brand mentions, Who is Hiring jobs | $0.30 / 1,000 items |
+
 ## Production 17-Node AI Pipelines
 
 | Workflow File | What It Does | Apify Actor |
