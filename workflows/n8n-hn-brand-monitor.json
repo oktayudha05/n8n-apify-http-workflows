@@ -11,7 +11,10 @@
       "name": "Setup Guide",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
-      "position": [180, 20]
+      "position": [
+        180,
+        20
+      ]
     },
     {
       "parameters": {
@@ -28,7 +31,10 @@
       "name": "Every 4 Hours",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
-      "position": [200, 300]
+      "position": [
+        200,
+        300
+      ]
     },
     {
       "parameters": {
@@ -54,7 +60,13 @@
       "name": "Search Hacker News Mentions",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [460, 300]
+      "position": [
+        460,
+        300
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
     },
     {
       "parameters": {
@@ -64,7 +76,10 @@
       "name": "Format Alert Message",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [720, 300]
+      "position": [
+        720,
+        300
+      ]
     },
     {
       "parameters": {
@@ -81,7 +96,10 @@
       "name": "Has New Mentions?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
-      "position": [960, 300]
+      "position": [
+        960,
+        300
+      ]
     },
     {
       "parameters": {
@@ -92,21 +110,57 @@
       "name": "Send Mention Alert",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
-      "position": [1220, 220]
+      "position": [
+        1220,
+        220
+      ]
     }
   ],
   "connections": {
     "Every 4 Hours": {
-      "main": [[{ "node": "Search Hacker News Mentions", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Search Hacker News Mentions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Search Hacker News Mentions": {
-      "main": [[{ "node": "Format Alert Message", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Format Alert Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Format Alert Message": {
-      "main": [[{ "node": "Has New Mentions?", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Has New Mentions?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Has New Mentions?": {
-      "main": [[{ "node": "Send Mention Alert", "type": "main", "index": 0 }], []]
+      "main": [
+        [
+          {
+            "node": "Send Mention Alert",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
     }
   },
   "active": false,

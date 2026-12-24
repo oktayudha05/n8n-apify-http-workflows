@@ -11,7 +11,10 @@
       "name": "Setup Guide",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
-      "position": [160, 0]
+      "position": [
+        160,
+        0
+      ]
     },
     {
       "parameters": {
@@ -20,7 +23,9 @@
             {
               "field": "weeks",
               "weeksInterval": 1,
-              "triggerAtDay": [1],
+              "triggerAtDay": [
+                1
+              ],
               "triggerAtHour": 9
             }
           ]
@@ -30,7 +35,10 @@
       "name": "Weekly Monday 9 AM Trigger",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
-      "position": [180, 360]
+      "position": [
+        180,
+        360
+      ]
     },
     {
       "parameters": {
@@ -56,8 +64,14 @@
       "name": "Find Active Podcast Hosts",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [440, 360],
-      "alwaysOutputData": true
+      "position": [
+        440,
+        360
+      ],
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
     },
     {
       "parameters": {
@@ -95,7 +109,10 @@
       "name": "Has New Hosts?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
-      "position": [700, 360]
+      "position": [
+        700,
+        360
+      ]
     },
     {
       "parameters": {
@@ -105,7 +122,10 @@
       "name": "Format Outreach Digest",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [960, 280]
+      "position": [
+        960,
+        280
+      ]
     },
     {
       "parameters": {
@@ -124,7 +144,10 @@
       "name": "Send Slack Alert",
       "type": "n8n-nodes-base.slack",
       "typeVersion": 2.2,
-      "position": [1220, 280]
+      "position": [
+        1220,
+        280
+      ]
     }
   ],
   "connections": {

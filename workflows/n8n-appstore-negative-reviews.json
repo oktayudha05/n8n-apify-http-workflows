@@ -11,7 +11,10 @@
       "name": "Setup Guide",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
-      "position": [180, 10]
+      "position": [
+        180,
+        10
+      ]
     },
     {
       "parameters": {
@@ -28,7 +31,10 @@
       "name": "Every Day",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
-      "position": [200, 300]
+      "position": [
+        200,
+        300
+      ]
     },
     {
       "parameters": {
@@ -54,7 +60,13 @@
       "name": "Fetch Low-Star App Store Reviews",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [460, 300]
+      "position": [
+        460,
+        300
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
     },
     {
       "parameters": {
@@ -64,7 +76,10 @@
       "name": "Format Pain Points",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [720, 300]
+      "position": [
+        720,
+        300
+      ]
     },
     {
       "parameters": {
@@ -81,7 +96,10 @@
       "name": "Has New Low-Star Reviews?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
-      "position": [960, 300]
+      "position": [
+        960,
+        300
+      ]
     },
     {
       "parameters": {
@@ -104,21 +122,60 @@
       "name": "Group Bugs With AI",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [1220, 220]
+      "position": [
+        1220,
+        220
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
     }
   ],
   "connections": {
     "Every Day": {
-      "main": [[{ "node": "Fetch Low-Star App Store Reviews", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Fetch Low-Star App Store Reviews",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Fetch Low-Star App Store Reviews": {
-      "main": [[{ "node": "Format Pain Points", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Format Pain Points",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Format Pain Points": {
-      "main": [[{ "node": "Has New Low-Star Reviews?", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Has New Low-Star Reviews?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Has New Low-Star Reviews?": {
-      "main": [[{ "node": "Group Bugs With AI", "type": "main", "index": 0 }], []]
+      "main": [
+        [
+          {
+            "node": "Group Bugs With AI",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
     }
   },
   "active": false,

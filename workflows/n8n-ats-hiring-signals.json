@@ -11,7 +11,10 @@
       "name": "Setup Guide",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
-      "position": [160, 0]
+      "position": [
+        160,
+        0
+      ]
     },
     {
       "parameters": {
@@ -29,7 +32,10 @@
       "name": "Daily 8 AM Trigger",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
-      "position": [180, 340]
+      "position": [
+        180,
+        340
+      ]
     },
     {
       "parameters": {
@@ -55,8 +61,14 @@
       "name": "Fetch New ATS Jobs",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [440, 340],
-      "alwaysOutputData": true
+      "position": [
+        440,
+        340
+      ],
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
     },
     {
       "parameters": {
@@ -94,17 +106,23 @@
       "name": "Has New Jobs?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
-      "position": [700, 340]
+      "position": [
+        700,
+        340
+      ]
     },
     {
       "parameters": {
-        "jsCode": "const jobs = $input.all().map((item) => item.json).filter((j) => j.recordType === 'job' && j.jobKey);\nif (jobs.length === 0) return [];\n\nconst lines = jobs.slice(0, 25).map((j) => {\n  const salary = j.salary && (j.salary.min || j.salary.max)\n    ? ` | ${j.salary.currency || 'USD'} ${j.salary.min || '?'}-${j.salary.max || '?'}/${j.salary.interval || 'year'}`\n    : '';\n  const stack = Array.isArray(j.detectedTechStack) && j.detectedTechStack.length > 0\n    ? ` | Stack: ${j.detectedTechStack.slice(0, 5).join(', ')}`\n    : '';\n  const flags = [];\n  if (j.hiringSignals?.isLeadershipHire) flags.push('Leadership');\n  if (j.hiringSignals?.mentionsAI) flags.push('AI');\n  if (j.hiringSignals?.mentionsEnterprise) flags.push('Enterprise');\n  const signalTag = flags.length > 0 ? ` [${flags.join(', ')}]` : '';\n  return `- *${j.companyName}* — <${j.url}|${j.title}> (${j.normalizedDepartment}, ${j.seniority}, ${j.workplaceType})${salary}${stack}${signalTag}`;\n});\n\nconst extra = jobs.length > 25 ? `\\n...and ${jobs.length - 25} more new roles.` : '';\nconst message = `*New Hiring Signals (${jobs.length} new role${jobs.length === 1 ? '' : 's'})*\\n${lines.join('\\n')}${extra}`;\n\nreturn [{ json: { count: jobs.length, message } }];"
+        "jsCode": "const jobs = $input.all().map((item) => item.json).filter((j) => j.recordType === 'job' && j.jobKey);\nif (jobs.length === 0) return [];\n\nconst lines = jobs.slice(0, 25).map((j) => {\n  const salary = j.salary && (j.salary.min || j.salary.max)\n    ? ` | ${j.salary.currency || 'USD'} ${j.salary.min || '?'}-${j.salary.max || '?'}/${j.salary.interval || 'year'}`\n    : '';\n  const stack = Array.isArray(j.detectedTechStack) && j.detectedTechStack.length > 0\n    ? ` | Stack: ${j.detectedTechStack.slice(0, 5).join(', ')}`\n    : '';\n  const flags = [];\n  if (j.hiringSignals?.isLeadershipHire) flags.push('Leadership');\n  if (j.hiringSignals?.mentionsAI) flags.push('AI');\n  if (j.hiringSignals?.mentionsEnterprise) flags.push('Enterprise');\n  const signalTag = flags.length > 0 ? ` [${flags.join(', ')}]` : '';\n  return `- *${j.companyName}* \u2014 <${j.url}|${j.title}> (${j.normalizedDepartment}, ${j.seniority}, ${j.workplaceType})${salary}${stack}${signalTag}`;\n});\n\nconst extra = jobs.length > 25 ? `\\n...and ${jobs.length - 25} more new roles.` : '';\nconst message = `*New Hiring Signals (${jobs.length} new role${jobs.length === 1 ? '' : 's'})*\\n${lines.join('\\n')}${extra}`;\n\nreturn [{ json: { count: jobs.length, message } }];"
       },
       "id": "format-digest-1",
       "name": "Format Hiring Digest",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [960, 260]
+      "position": [
+        960,
+        260
+      ]
     },
     {
       "parameters": {
@@ -123,7 +141,10 @@
       "name": "Send Slack Alert",
       "type": "n8n-nodes-base.slack",
       "typeVersion": 2.2,
-      "position": [1220, 260]
+      "position": [
+        1220,
+        260
+      ]
     }
   ],
   "connections": {
